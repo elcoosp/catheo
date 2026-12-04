@@ -28,6 +28,6 @@ jobs:
           GITHUB_REPO: ${{ github.repository }}
 
       - name: Publish the GitHub release
-        uses: softprops/action-gh-release@v3.0.4
+        uses: softprops/action-gh-release@v3.0.5
         with:
           body_path: CHANGES.md
