@@ -1,16 +1,21 @@
 //! Layer 1 — the split-trait dual-witness kernels (ARCHITECTURE.md §2.2).
 //!
-//! Folding the split traits into a strict `Monad` **supertrait** with
-//! default bodies over a generic `Self` still fails on stable Rust with
-//! `E0276`/`E0277` GAT normalization errors (the shape-generic wall,
-//! §5.1), so the categorical operations are decoupled into shallow traits
-//! that `rustc` normalizes linearly (the *transitional architecture*).
-//! Since v0.5 the consumer-facing unification is available without the
-//! solver: [`crate::monad::Monad`] (§2.4/§4.4) carries `pure` + `bind` in
-//! one trait and delegates to these kernels — the required-kernel
-//! signatures are compatible, so `CategoricalMonad` remains the single
-//! lowering and the macro surface is untouched. The full surface
-//! migration stays tracked against `-Znext-solver` stabilization.
+//! The split traits were the *transitional architecture*: folding them
+//! into a strict `Monad` **supertrait** with default bodies over a generic
+//! `Self` failed on stable Rust with `E0276`/`E0277` GAT normalization
+//! errors (the shape-generic wall, §5.1), so the categorical operations
+//! were decoupled into shallow traits that `rustc` normalized linearly.
+//! The §5.1 surface migration retires that posture: the solver now
+//! normalizes the hierarchy, `CategoricalMonad` carries the
+//! [`CategoricalPointed`] supertrait edge, the §2.4 `run_fmap` derivation
+//! (`run_bind ∘ run_pure`) is provided over the generic `Self`, and the
+//! strict [`crate::monad::Monad`] is a single blanket impl over every
+//! witness implementing the split pair — the per-witness delegation impls
+//! are gone. The kernels below remain the single lowering: the macro's
+//! emitted code, the `#[inline(always)]` mandate (§2.2) and the §6.1
+//! gates are untouched, and a consumer bounding the split pair keeps
+//! compiling (the `run_bind` signature is compatible with `Monad::bind`,
+//! §5.1).
 //!
 //! Every kernel is an associated function taking the container by value and
 //! monomorphizes per call site (§2.3). Implementations are `#[inline(always)]`
@@ -37,10 +42,13 @@ pub trait CategoricalFunctor: HKT {
 
 /// Pointed functor: the minimal injection `pure` (§4.3 `pure` / `return`).
 ///
-/// Kept separate from [`CategoricalMonad`] so kernel constraints stay shallow
-/// (§2.2): generated code that only needs `pure` does not force `rustc` to
-/// normalize the full monad hierarchy. Every monad is pointed; the converse
-/// does not hold, which is exactly why this is its own trait.
+/// Its own trait so a consumer that only lifts values can name exactly
+/// that seam — and, since the §5.1 surface migration, a **supertrait of**
+/// [`CategoricalMonad`]: every monad is pointed (the converse does not
+/// hold, which is why the trait stays nameable on its own), and the
+/// hierarchy edge is what lets [`CategoricalMonad`]'s provided
+/// derivations reach `run_pure` over a generic `Self`. A custom type
+/// constructor (§2.1) implements the pair to be a monad.
 pub trait CategoricalPointed: HKT {
     /// Lift `value` into the witness's minimal container (§4.3: the
     /// compile-time identity kernel).
@@ -48,7 +56,16 @@ pub trait CategoricalPointed: HKT {
 }
 
 /// Monadic sequence: element-to-container transformation, flattened.
-pub trait CategoricalMonad: CategoricalFunctor {
+///
+/// Since the §5.1 surface migration the trait sits on the hierarchy —
+/// `CategoricalFunctor + CategoricalPointed` — with the derivations
+/// provided over the generic `Self`: [`CategoricalMonad::run_join`] is
+/// `run_bind(id)` (§4.3.2) and [`CategoricalMonad::run_fmap`] is the §2.4
+/// `run_bind ∘ run_pure` functor derivation. The required kernels stay
+/// shallow (single-level `Self::Type<T>` projections, §5.1's linear
+/// normalization); the derivations are what the migrated solver
+/// normalizes.
+pub trait CategoricalMonad: CategoricalFunctor + CategoricalPointed {
     /// Bind each element through `f` and flatten one level, in order.
     fn run_bind<T, U, F>(container: Self::Type<T>, f: F) -> Self::Type<U>
     where
@@ -64,6 +81,22 @@ pub trait CategoricalMonad: CategoricalFunctor {
     #[inline(always)]
     fn run_join<T>(container: Self::Type<Self::Type<T>>) -> Self::Type<T> {
         Self::run_bind(container, |inner| inner)
+    }
+
+    /// The functor operation, derived (§2.4): `run_fmap(m, f)` is
+    /// `run_bind(m, |x| run_pure(f(x)))`.
+    ///
+    /// Provided over the generic `Self` — the derivation the pre-migration
+    /// solver refused to normalize — and pinned == [`CategoricalFunctor::run_map`]
+    /// per witness by `tests/hierarchy_gates.rs`, exactly as the strict
+    /// layer's `fmap` is pinned by `tests/v05_gates.rs`. A custom witness
+    /// implementing only the three required kernels (`run_map`, `run_pure`,
+    /// `run_bind`) gets this for free.
+    fn run_fmap<T, U, F>(container: Self::Type<T>, f: F) -> Self::Type<U>
+    where
+        F: Fn(T) -> U,
+    {
+        Self::run_bind(container, |x| Self::run_pure(f(x)))
     }
 }
 
