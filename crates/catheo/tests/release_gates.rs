@@ -43,11 +43,13 @@ fn read(relative: &str) -> String {
 /// The §7 limitation set, as published fragments. The README is the
 /// *published form* of §7, so each item must appear under the limitations
 /// heading. The list moves with §7 itself: v0.3 replaced the "No
-/// `traverse`" limitation with the constrained-shape statement (§4.3.1).
+/// `traverse`" limitation with the constrained-shape statement (§4.3.1),
+/// and the §5.1 surface migration replaced the "No strict `Monad` on
+/// stable" limitation with the migrated-seam statement.
 const LIMITATION_FRAGMENTS: [&str; 5] = [
     "Closure shape is constrained",
     "Structural observers are detected lexically",
-    "No strict `Monad` on stable",
+    "The strict hierarchy is the runtime seam",
     "`traverse` arrived in v0.3, and its shape is constrained",
     "LLVM is not controlled",
 ];
