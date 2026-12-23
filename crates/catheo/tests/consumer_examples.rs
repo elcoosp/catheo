@@ -4,7 +4,7 @@
 //!
 //! A proc-macro library sells a *demonstration* as much as an API: the
 //! crate-level rustdoc points consumers at runnable examples, so this gate
-//! keeps the pointer honest. Twelve demos are pinned:
+//! keeps the pointer honest. Thirteen demos are pinned:
 //!
 //! - `quickstart.rs` — the README quickstart, runnable;
 //! - `fallible_pipeline.rs` — the traversal boundary over a `Result` effect;
@@ -50,6 +50,12 @@
 //!   `filter` derived) run across both admitting witnesses, the trivial
 //!   -predicate laws demonstrated, and the fallible boundary validated
 //!   through the traversal kernel with the house observable seam.
+//! - `custom_witness.rs` — the §2.1 extension seam, end to end: a custom
+//!   type constructor (a never-empty list) implementing the split kernels,
+//!   driving the fused `pipeline!` surface, inheriting the strict `Monad`
+//!   from the §5.1 blanket, and running the hierarchy derivations — with
+//!   the house observable seam and the miette diagnostic on the guarded
+//!   construction path.
 //!
 //! plus the README and the crate rustdoc must both link the directory.
 
@@ -504,5 +510,46 @@ fn the_crate_rustdoc_points_at_the_examples() {
     assert!(
         lib.contains("examples/"),
         "the crate-level rustdoc must point consumers at the runnable examples"
+    );
+}
+
+#[test]
+fn the_custom_witness_demo_carries_the_extension_seam() {
+    let demo = example("custom_witness.rs");
+    assert!(
+        demo.contains("struct NonEmpty") && demo.contains("struct NonEmptyWitness"),
+        "the demo defines its own type constructor and witness, not a \
+         built-in"
+    );
+    assert!(
+        demo.contains("impl CategoricalMonad for NonEmptyWitness"),
+        "the custom witness implements the split kernels — the migration \
+         grants the strict seam from them"
+    );
+    assert!(
+        demo.contains("pipeline!"),
+        "the custom witness drives the fused macro surface"
+    );
+    assert!(
+        demo.contains("checked_doubling::<NonEmptyWitness>"),
+        "the strict Monad bound instantiates for the custom witness via \
+         the §5.1 blanket"
+    );
+    assert!(
+        demo.contains("run_fmap"),
+        "the hierarchy derivation runs over the generic Self"
+    );
+    assert!(
+        demo.contains("tracing::"),
+        "the demo spans its sections like the instrumented demo"
+    );
+    assert!(
+        demo.contains("help"),
+        "the guarded construction path carries miette help text, not a \
+         bare message"
+    );
+    assert!(
+        demo.contains("--example custom_witness"),
+        "the demo documents its own run line"
     );
 }
