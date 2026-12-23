@@ -1,27 +1,33 @@
 //! Layer 1.5 — the strict `Monad` unification (ARCHITECTURE.md §2.4, v0.5).
 //!
-//! The classical definition — `pure` and `bind` in **one** trait — shipped
-//! additively: every witness implements [`Monad`] by delegating to the
-//! split kernels of §2.2, which remain the single lowering. No codegen
-//! churn: the `pipeline!` grammar and the emitted kernels are untouched,
-//! and the §6.1 gates re-apply unchanged.
+//! The classical definition — `pure` and `bind` in **one** trait. Every
+//! witness implements [`Monad`] through a single **blanket impl over the
+//! generic `Self`**: any `W: CategoricalMonad` (which, since the §5.1
+//! surface migration, carries the `CategoricalPointed` edge) is a `Monad`,
+//! its required kernels delegating to the split kernels of §2.2, which
+//! remain the single lowering. The per-witness delegation impls are gone:
+//! a custom type constructor (§2.1) that implements the split pair IS a
+//! `Monad`, with no code of its own. No codegen churn: the `pipeline!`
+//! grammar and the emitted kernels are untouched, and the §6.1 gates
+//! re-apply unchanged.
 //!
-//! The v0.2-era caveat stands for the *surface migration*: folding the
-//! split traits into GAT supertraits with default bodies over a generic
-//! `Self` still fails on stable Rust with `E0276`/`E0277` (the
-//! shape-generic wall, §5.1), so the macro surface keeps the dual-witness
-//! layer. What v0.5 delivers is the *consumer-facing* unification: one
-//! trait to bound on, laws-tested per witness (`tests/v05_gates.rs`),
-//! with [`Monad::join`] provided and [`Monad::fmap`] derived from
-//! `bind ∘ pure` — the derivation is pinned against the split kernels
-//! (`fmap == run_map`) by the same gates.
+//! The v0.2-era caveat is retired by the §5.1 surface migration: the
+//! shape-generic wall (`E0276`/`E0277` on the hierarchy over a generic
+//! `Self`) no longer fires on the supported toolchain window (rustc 1.99.1,
+//! the version CI pins, and stable 1.100.1), so the split layer is
+//! superseded at the consumer seam. What remains strict: one trait to
+//! bound on, laws-tested per witness (`tests/v05_gates.rs`, re-run through
+//! the blanket), with [`Monad::join`] provided and [`Monad::fmap`]
+//! derived from `bind ∘ pure` — the derivation pinned against the split
+//! kernels (`fmap == run_map`) by the same gates.
 //!
-//! Full surface migration stays tracked against `-Znext-solver`
-//! stabilization (§7 limitation 3, §8 roadmap).
+//! The §5.1 shape-generic traverse signature is the one projection the
+//! migrated solver still refuses (`Self::Type<W::Type<U>>` over a bare
+//! effect-witness parameter — §7 limitation 4); the traversal kernel keeps
+//! its pinned shape.
 
 use crate::categorical::{CategoricalMonad, CategoricalPointed};
 use crate::hkt::HKT;
-use crate::witness::{OptionWitness, ResultWitness, VecWitness};
 
 /// The strict monad: `pure` and `bind` in one trait (ARCHITECTURE.md
 /// §4.4, v0.5).
@@ -36,6 +42,12 @@ use crate::witness::{OptionWitness, ResultWitness, VecWitness};
 /// `CategoricalPointed` moves to the single bound without rewriting a
 /// call site (§5.1's non-breaking-migration posture, delivered at the
 /// consumer seam).
+///
+/// The impl is the §5.1 migration itself: **one blanket over the generic
+/// `Self`**, requiring exactly the split pair. The three pre-migration
+/// per-witness delegation impls would conflict with it — coherence is the
+/// ratchet: no per-witness `Monad` impl can drift back in, and a custom
+/// witness (§2.1) inherits the strict surface from its split impls.
 pub trait Monad: HKT {
     /// Lift `value` into the witness's minimal container (§4.3 `pure`).
     fn pure<T>(value: T) -> Self::Type<T>;
@@ -65,33 +77,10 @@ pub trait Monad: HKT {
     }
 }
 
-impl Monad for VecWitness {
-    fn pure<T>(value: T) -> Self::Type<T> {
-        <Self as CategoricalPointed>::run_pure(value)
-    }
-
-    fn bind<T, U, F>(container: Self::Type<T>, f: F) -> Self::Type<U>
-    where
-        F: Fn(T) -> Self::Type<U>,
-    {
-        <Self as CategoricalMonad>::run_bind(container, f)
-    }
-}
-
-impl Monad for OptionWitness {
-    fn pure<T>(value: T) -> Self::Type<T> {
-        <Self as CategoricalPointed>::run_pure(value)
-    }
-
-    fn bind<T, U, F>(container: Self::Type<T>, f: F) -> Self::Type<U>
-    where
-        F: Fn(T) -> Self::Type<U>,
-    {
-        <Self as CategoricalMonad>::run_bind(container, f)
-    }
-}
-
-impl<E> Monad for ResultWitness<E> {
+impl<W> Monad for W
+where
+    W: CategoricalMonad,
+{
     fn pure<T>(value: T) -> Self::Type<T> {
         <Self as CategoricalPointed>::run_pure(value)
     }
