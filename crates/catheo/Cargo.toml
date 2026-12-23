@@ -76,3 +76,7 @@ harness = false
 [[bench]]
 name = "filterable"
 harness = false
+
+[[bench]]
+name = "hierarchy"
+harness = false
