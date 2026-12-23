@@ -13,7 +13,6 @@ edition = "2024"
 rust-version = "1.99"
 license = "MIT"
 repository = "https://github.com/elcoosp/catheo"
-description = "Category theory at the speed of Rust: categorical pipelines compiled to flat imperative loops."
 authors = ["elcoosp"]
 
 [workspace.dependencies]
