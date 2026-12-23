@@ -5,11 +5,14 @@
 //! `docs/ARCHITECTURE.md`). This crate is the user-facing facade: it
 //! re-exports the [`pipeline!`] macro, the runtime layer (witnesses,
 //! split-trait kernels, the v0.6 partial arrow [`CategoricalFilterMap`],
-//! the v0.5 strict [`Monad`] unification that delegates to those kernels,
-//! and the same additive posture extended to the eliminator and
-//! partial-arrow sides — [`Foldable`] (`fold` required, `fold_map`
-//! derived) and [`Filterable`] (`filter_map` required, `filter` derived))
-//! that the macro's generated code calls into. The runnable
+//! the strict [`Monad`] unification — one blanket over the split pair
+//! since the §5.1 surface migration, which also lands the
+//! [`CategoricalMonad`]/[`CategoricalPointed`] hierarchy edge and the
+//! derived `run_fmap` — and the same additive posture extended to the
+//! eliminator and partial-arrow sides — [`Foldable`] (`fold` required,
+//! `fold_map` derived) and [`Filterable`] (`filter_map` required,
+//! `filter` derived)) that the macro's generated code calls into. The
+//! runnable
 //! consumer demos live in `crates/catheo/examples/`: `quickstart` (the
 //! README snippet), `fallible_pipeline` (the §4.3 traversal boundary),
 //! `monadic_surface` (the monadic surface — `join` and `fold_map`),
@@ -31,7 +34,9 @@
 //! demos: `foldable_surface` (the eliminator side — one [`Foldable`]
 //! bound across every witness, into a user [`Monoid`]) and
 //! `filterable_surface` (the partial-arrow side — one [`Filterable`]
-//! bound across both admitting witnesses).
+//! bound across both admitting witnesses), and the §5.1 migration carries
+//! `custom_witness` (the §2.1 extension seam — a user-defined type
+//! constructor through the fused macro surface and the strict blanket).
 //!
 //! ```
 //! use catheo::{pipeline, VecWitness};
